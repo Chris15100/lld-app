@@ -67,7 +67,7 @@ st.subheader("Temps de jeu")
 if not df_stats_f.empty:
     cols = [
         'Temps de jeu Total (min)',
-        'Temps de jeu N3 (min)',
+        'Temps de jeu N1 (min)',
         'Temps de jeu CDF (min)',
         'Temps de jeu Matchs Amicaux (min)',
         'Temps de jeu Réserve (min)'
@@ -93,9 +93,9 @@ if not df_stats_f.empty:
         'Nombre de matchs Total',
         'Nombre de Titularisation Totale',
         'Entrée en jeu Total',
-        'Nombre matchs N3',
-        'Nombre de Titularisation N3',
-        'Entrée en jeu N3',
+        'Nombre matchs N1',
+        'Nombre de Titularisation N1',
+        'Entrée en jeu N1',
         'Nombre matchs CDF',
         'Nombre de Titularisation CDF',
         'Entrée en jeu CDF',
@@ -124,7 +124,7 @@ col1, col2 = st.columns(2)
 with col1:
     st.markdown("### Total")
     if not df_stats_f.empty:
-        labels_total = ['N3','CDF','Matchs Amicaux','Réserve']
+        labels_total = ['N1','CDF','Matchs Amicaux','Réserve']
         values_total = [
             int(df_leg['Nombre matchs N3'].sum()),
             int(df_leg['Nombre matchs CDF'].sum()),
@@ -143,17 +143,17 @@ with col1:
 
 # ----- N3 -----
 with col2:
-    st.markdown("### N3")
+    st.markdown("### N1")
     if not df_stats_f.empty:
         # Vérification robuste des colonnes
         def get_col(df, search):
             cols = [c for c in df.columns if search in c]
             return cols[0] if cols else None
 
-        tit_col = get_col(df_leg, "Nombre de Titularisation N3")
-        entree_col = get_col(df_leg, "Entrée en jeu N3")
-        non_entree_col = get_col(df_leg, "Non entrée en jeu N3")
-        hors_groupe_col = get_col(df_leg, "Hors groupe N3")
+        tit_col = get_col(df_leg, "Nombre de Titularisation N1")
+        entree_col = get_col(df_leg, "Entrée en jeu N1")
+        non_entree_col = get_col(df_leg, "Non entrée en jeu N1")
+        hors_groupe_col = get_col(df_leg, "Hors groupe N1")
 
         tit = int(df_leg[tit_col].sum()) if tit_col else 0
         entree = int(df_leg[entree_col].sum()) if entree_col else 0
@@ -186,7 +186,7 @@ st.subheader("Statistiques Buts & Passes Décisives")
 if not df_stats_f.empty:
     stats_cols = {
         "Total": ["Buts Total", "Passes D Total"],
-        "N3": ["Buts N3", "Passes D N3"],
+        "N1": ["Buts N1", "Passes D N1"],
         "CDF": ["Buts CDF", "Passes D CDF"],
         "Réserve": ["Buts Réserve", "Passes D Réserve"],
         "Amicaux": ["Buts Matchs Amicaux", "Passes D Matchs Amicaux"]
