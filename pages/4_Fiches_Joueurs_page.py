@@ -293,6 +293,7 @@ else:
     st.info("ℹ️ Aucune donnée de masse grasse")
 
 
+
 # ============================================================
 # GPS – COMPARAISON INDIVIDUELLE ENTRAINEMENTS ET MATCHS
 # ============================================================
@@ -300,34 +301,86 @@ else:
 st.divider()
 st.title("📊 Analyse GPS individuelle")
 
-# ------------------------------------------------------------
-# 1. CHARGEMENT DES DONNEES
-# ------------------------------------------------------------
 
-df_gps = pd.read_excel(
-    f"data/{saison}/DonneesGPSPropres.xlsx"
+# ============================================================
+# 1. CHARGEMENT ET NETTOYAGE DES DONNEES
+# ============================================================
+
+chemin_gps = f"data/{saison}/DonneesGPSPropres.xlsx"
+
+df_gps = pd.read_excel(chemin_gps)
+
+# Nettoyage des noms de colonnes
+df_gps.columns = (
+    df_gps.columns
+    .astype(str)
+    .str.replace("\ufeff", "", regex=False)
+    .str.replace("\xa0", " ", regex=False)
+    .str.strip()
 )
 
-df_gps.columns = df_gps.columns.str.strip()
+# Nettoyage des valeurs textuelles
+for col in ["Type", "MD", "Player Name"]:
+    if col in df_gps.columns:
+        df_gps[col] = df_gps[col].astype("string").str.strip()
 
-df_gps["Date"] = pd.to_datetime(df_gps["Date"], errors="coerce")
+# Vérification des colonnes indispensables
+colonnes_obligatoires = [
+    "Type",
+    "Date",
+    "MD",
+    "Player Name",
+    "Duration (min)"
+]
+
+colonnes_manquantes = [
+    c for c in colonnes_obligatoires
+    if c not in df_gps.columns
+]
+
+if colonnes_manquantes:
+
+    st.error(
+        f"Colonnes manquantes dans le fichier GPS : "
+        f"{colonnes_manquantes}"
+    )
+
+    with st.expander("Voir les colonnes réellement détectées"):
+        st.write([repr(c) for c in df_gps.columns])
+
+    st.stop()
+
+# Conversion des dates et durées
+df_gps["Date"] = pd.to_datetime(
+    df_gps["Date"], errors="coerce"
+)
+
 df_gps["Duration (min)"] = pd.to_numeric(
     df_gps["Duration (min)"], errors="coerce"
 )
 
-# Chargement des informations joueurs pour récupérer les postes
+
+# ============================================================
+# 2. RECUPERATION DES POSTES
+# ============================================================
+
 df_infos = pd.read_excel(
     f"data/{saison}/Informations joueurs.xlsx"
 )
 
-df_infos.columns = df_infos.columns.str.strip()
-
-# Correspondance nom / poste
-df_postes = df_infos[["Nom du joueur", "Poste"]].drop_duplicates(
-    subset=["Nom du joueur"]
+df_infos.columns = (
+    df_infos.columns
+    .astype(str)
+    .str.replace("\xa0", " ", regex=False)
+    .str.strip()
 )
 
-# Ajout du poste dans les données GPS
+df_postes = (
+    df_infos[["Nom du joueur", "Poste"]]
+    .dropna(subset=["Nom du joueur"])
+    .drop_duplicates(subset=["Nom du joueur"])
+)
+
 df_gps = df_gps.merge(
     df_postes,
     left_on="Player Name",
@@ -335,7 +388,11 @@ df_gps = df_gps.merge(
     how="left"
 )
 
-# Indicateurs GPS présents dans ton fichier Excel
+
+# ============================================================
+# 3. INDICATEURS GPS
+# ============================================================
+
 indicateurs_gps = [
     "Duration (min)",
     "Distance (km)",
@@ -359,14 +416,21 @@ indicateurs_gps = [
     "Decel Count >4"
 ]
 
+# On conserve uniquement les indicateurs présents
+indicateurs_gps = [
+    c for c in indicateurs_gps if c in df_gps.columns
+]
+
 # Conversion numérique
 for col in indicateurs_gps:
-    df_gps[col] = pd.to_numeric(df_gps[col], errors="coerce")
+    df_gps[col] = pd.to_numeric(
+        df_gps[col], errors="coerce"
+    )
 
 
-# ------------------------------------------------------------
-# 2. FONCTIONS COMMUNES
-# ------------------------------------------------------------
+# ============================================================
+# 4. FONCTIONS DE COMPARAISON ET COLORATION
+# ============================================================
 
 def couleur_ecart(ecart):
 
@@ -389,20 +453,31 @@ def couleur_ecart(ecart):
         return "background-color: #D94B4B; color: white;"
 
 
-def creer_tableau_comparatif(df_joueur, df_reference, autoriser_coloration=True):
+def creer_tableau_comparatif(
+    df_joueur,
+    df_reference,
+    coloration=True
+):
 
     resultats = []
 
     for indicateur in indicateurs_gps:
 
         valeur_joueur = df_joueur[indicateur].mean()
+
         moyenne_reference = df_reference[indicateur].mean()
 
-        if pd.notna(moyenne_reference) and moyenne_reference != 0:
+        if (
+            pd.notna(valeur_joueur)
+            and pd.notna(moyenne_reference)
+            and moyenne_reference != 0
+        ):
+
             ecart = (
                 (valeur_joueur - moyenne_reference)
                 / moyenne_reference
             ) * 100
+
         else:
             ecart = float("nan")
 
@@ -419,10 +494,13 @@ def creer_tableau_comparatif(df_joueur, df_reference, autoriser_coloration=True)
 
         styles = [""] * len(row)
 
-        if autoriser_coloration and pd.notna(row["Écart (%)"]):
+        if coloration and pd.notna(row["Écart (%)"]):
 
             position = row.index.get_loc("Valeur joueur")
-            styles[position] = couleur_ecart(row["Écart (%)"])
+
+            styles[position] = couleur_ecart(
+                row["Écart (%)"]
+            )
 
         return styles
 
@@ -439,64 +517,59 @@ def creer_tableau_comparatif(df_joueur, df_reference, autoriser_coloration=True)
     return styled
 
 
+# ============================================================
+# 5. LEGENDE DES COULEURS
+# ============================================================
+
 def afficher_legende():
 
-    st.markdown("**Légende – Écart à la moyenne de référence**")
+    st.markdown("**Légende des écarts à la moyenne**")
 
     c1, c2, c3, c4, c5 = st.columns(5)
 
-    with c1:
-        st.markdown(
-            '<div style="background-color:#16834A;color:white;'
-            'padding:7px;text-align:center;border-radius:5px;">'
-            '> +15 %</div>',
-            unsafe_allow_html=True
-        )
+    couleurs = [
+        ("#16834A", "> +15 %", "white"),
+        ("#65B985", "+5 à +15 %", "black"),
+        ("#B5DDBF", "-5 à +5 %", "black"),
+        ("#F0A04B", "-15 à -5 %", "black"),
+        ("#D94B4B", "< -15 %", "white")
+    ]
 
-    with c2:
-        st.markdown(
-            '<div style="background-color:#65B985;color:black;'
-            'padding:7px;text-align:center;border-radius:5px;">'
-            '+5 à +15 %</div>',
-            unsafe_allow_html=True
-        )
+    for colonne, (couleur, texte, police) in zip(
+        [c1, c2, c3, c4, c5],
+        couleurs
+    ):
 
-    with c3:
-        st.markdown(
-            '<div style="background-color:#B5DDBF;color:black;'
-            'padding:7px;text-align:center;border-radius:5px;">'
-            '-5 à +5 %</div>',
-            unsafe_allow_html=True
-        )
+        with colonne:
 
-    with c4:
-        st.markdown(
-            '<div style="background-color:#F0A04B;color:black;'
-            'padding:7px;text-align:center;border-radius:5px;">'
-            '-15 à -5 %</div>',
-            unsafe_allow_html=True
-        )
-
-    with c5:
-        st.markdown(
-            '<div style="background-color:#D94B4B;color:white;'
-            'padding:7px;text-align:center;border-radius:5px;">'
-            '< -15 %</div>',
-            unsafe_allow_html=True
-        )
+            st.markdown(
+                f"""
+                <div style="
+                    background-color:{couleur};
+                    color:{police};
+                    padding:8px 3px;
+                    text-align:center;
+                    border-radius:5px;
+                    font-size:12px;
+                    font-weight:600;
+                ">
+                    {texte}
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
 
 
 # ============================================================
-# 3. GPS ENTRAINEMENTS
+# 6. GPS ENTRAINEMENTS
 # ============================================================
 
 st.header("🏃 GPS – Entraînements")
 
 df_entrainements = df_gps[
-    df_gps["Type"].astype(str).str.strip() == "Entrainement"
+    df_gps["Type"].str.lower() == "entrainement"
 ].copy()
 
-# Filtre par date
 dates_disponibles = sorted(
     df_entrainements["Date"].dropna().unique(),
     reverse=True
@@ -517,29 +590,34 @@ if len(dates_disponibles) > 0:
 
     date_selectionnee = dates_labels[date_choisie]
 
-    # Toutes les données des joueurs sur cette séance
+    # Toutes les données de la séance
     df_seance = df_entrainements[
         df_entrainements["Date"] == date_selectionnee
     ].copy()
 
-    # Données du joueur sélectionné
+    # Données du joueur
     df_joueur_seance = df_seance[
         df_seance["Player Name"] == joueur_choisi
     ]
 
-    # Référence : moyenne de tous les joueurs de la séance
+    # Référence : tous les joueurs de la séance
     df_reference_seance = df_seance.copy()
 
     if not df_joueur_seance.empty:
 
+        nb_joueurs = df_reference_seance[
+            "Player Name"
+        ].nunique()
+
         st.caption(
-            f"Comparaison avec les {df_reference_seance['Player Name'].nunique()} "
-            "joueurs enregistrés sur cette séance."
+            f"Référence : moyenne des {nb_joueurs} joueurs "
+            f"enregistrés sur la séance du {date_choisie}."
         )
 
         tableau_entrainement = creer_tableau_comparatif(
             df_joueur_seance,
-            df_reference_seance
+            df_reference_seance,
+            coloration=True
         )
 
         st.dataframe(
@@ -550,28 +628,36 @@ if len(dates_disponibles) > 0:
 
         afficher_legende()
 
+        st.caption(
+            "Comparaison individuelle avec la moyenne "
+            "de l'ensemble des joueurs sur cette séance."
+        )
+
     else:
+
         st.warning(
-            "Aucune donnée GPS disponible pour ce joueur à cette date."
+            "Aucune donnée GPS disponible pour ce joueur "
+            "à cette date."
         )
 
 else:
+
     st.info("Aucune donnée d'entraînement disponible.")
 
 
 # ============================================================
-# 4. GPS MATCHS
+# 7. GPS MATCHS
 # ============================================================
 
 st.divider()
+
 st.header("⚽ GPS – Matchs")
 
-# Uniquement les matchs identifiés par MD = M
+# Uniquement les matchs MD = M
 df_matchs = df_gps[
-    df_gps["MD"].astype(str).str.strip() == "M"
+    df_gps["MD"].str.upper() == "M"
 ].copy()
 
-# Liste des matchs disponibles
 matchs_disponibles = sorted(
     df_matchs["Type"].dropna().unique().tolist(),
     reverse=True
@@ -590,19 +676,23 @@ if len(matchs_disponibles) > 0:
         df_matchs["Type"] == match_choisi
     ].copy()
 
-    # Données du joueur
+    # Données du joueur sélectionné
     df_joueur_match = df_match_selectionne[
         df_match_selectionne["Player Name"] == joueur_choisi
     ]
 
     if not df_joueur_match.empty:
 
-        poste_joueur = df_joueur_match["Poste"].dropna()
+        # Récupération du poste
+        poste_joueur = (
+            df_joueur_match["Poste"]
+            .dropna()
+        )
 
         if poste_joueur.empty:
 
             st.warning(
-                "Impossible de déterminer le poste du joueur "
+                "Impossible de récupérer le poste du joueur "
                 "dans Informations joueurs.xlsx."
             )
 
@@ -610,50 +700,54 @@ if len(matchs_disponibles) > 0:
 
             poste_joueur = poste_joueur.iloc[0]
 
-            # Référence : tous les matchs disponibles
-            # MD = M et temps de jeu strictement supérieur à 85 min
+            # Référence : tous les matchs MD = M,
+            # avec une durée strictement supérieure à 85 min,
+            # pour le même poste.
             df_reference_match = df_matchs[
                 (df_matchs["Duration (min)"] > 85)
                 & (df_matchs["Poste"] == poste_joueur)
             ].copy()
 
-            # Temps de jeu du joueur sur le match sélectionné
-            temps_jeu = df_joueur_match["Duration (min)"].max()
+            # Temps de jeu du joueur sur le match
+            temps_jeu = df_joueur_match[
+                "Duration (min)"
+            ].max()
 
             st.caption(
-                f"Poste de référence : {poste_joueur} | "
-                f"Temps de jeu : {temps_jeu:.1f} min"
+                f"Poste : {poste_joueur} | "
+                f"Temps de jeu : {temps_jeu:.1f} minutes"
             )
 
             st.caption(
-                f"Référence calculée sur "
-                f"{df_reference_match['Player Name'].count()} "
-                "participations en match de plus de 85 minutes."
+                f"Référence : {len(df_reference_match)} "
+                "participations de joueurs du même poste "
+                "ayant joué plus de 85 minutes."
             )
 
             if df_reference_match.empty:
 
                 st.warning(
-                    "Aucune donnée de référence disponible pour ce poste."
+                    "Aucune référence disponible pour ce poste."
                 )
 
             else:
 
-                # Coloration uniquement si le joueur a joué > 85 min
-                coloration_autorisee = temps_jeu > 85
+                # Coloration uniquement si > 85 minutes
+                coloration_autorisee = (
+                    pd.notna(temps_jeu) and temps_jeu > 85
+                )
 
                 if not coloration_autorisee:
 
                     st.info(
                         "Le joueur a joué 85 minutes ou moins. "
-                        "Les données sont affichées sans coloration "
-                        "comparative."
+                        "Les données sont affichées sans coloration."
                     )
 
                 tableau_match = creer_tableau_comparatif(
                     df_joueur_match,
                     df_reference_match,
-                    autoriser_coloration=coloration_autorisee
+                    coloration=coloration_autorisee
                 )
 
                 st.dataframe(
@@ -665,15 +759,17 @@ if len(matchs_disponibles) > 0:
                 afficher_legende()
 
                 st.caption(
-                    "Référence : moyenne de tous les joueurs du même poste "
-                    "ayant disputé plus de 85 minutes, sur l'ensemble "
-                    "des matchs disponibles (MD = M)."
+                    "Référence calculée sur l'ensemble des matchs "
+                    "disponibles (MD = M), pour le même poste, "
+                    "en excluant les participations de 85 minutes "
+                    "ou moins."
                 )
 
     else:
 
         st.warning(
-            "Aucune donnée GPS disponible pour ce joueur sur ce match."
+            "Aucune donnée GPS disponible pour ce joueur "
+            "sur ce match."
         )
 
 else:
