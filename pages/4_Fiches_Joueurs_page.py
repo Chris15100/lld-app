@@ -78,7 +78,7 @@ if not df_stats_f.empty:
     rows = ["| " + " | ".join(str(int(x)) if isinstance(x,(int,float)) and x==int(x) else str(x) for x in r) + " |" for r in df_leg.values]
     st.markdown("\n".join([header, sep] + rows))
     tot = df_leg.sum()
-    labels = ['N3','CDF','Matchs Amicaux','Réserve']
+    labels = ['N1','CDF','Matchs Amicaux','Réserve']
     values = [tot[c] for c in cols[1:]]
     fig = px.pie(names=labels, values=values, color_discrete_sequence=px.colors.qualitative.Pastel)
     fig.update_traces(textinfo='percent+label')
@@ -126,7 +126,7 @@ with col1:
     if not df_stats_f.empty:
         labels_total = ['N1','CDF','Matchs Amicaux','Réserve']
         values_total = [
-            int(df_leg['Nombre matchs N3'].sum()),
+            int(df_leg['Nombre matchs N1'].sum()),
             int(df_leg['Nombre matchs CDF'].sum()),
             int(df_leg['Nombre matchs amicaux'].sum()),
             int(df_leg['Nombre matchs Réserve'].sum())
